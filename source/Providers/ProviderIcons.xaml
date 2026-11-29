@@ -145,4 +145,13 @@
         M102,102 L178,102 L178,178 L102,178 Z
     </Geometry>
 
+    <!-- Steam Emulators: a floppy disk, for the save files it reads, on a 24x24 grid. Even-odd (F0)
+         cuts the shutter and label out of the body and fills the shutter's slot back in. -->
+    <Geometry x:Key="GeoSteamEmulators">
+        F0 M4,2 L17,2 L22,7 L22,20 Q22,22 20,22 L4,22 Q2,22 2,20 L2,4 Q2,2 4,2 Z
+        M7,4 L16,4 L16,9 Q16,10 15,10 L8,10 Q7,10 7,9 Z
+        M12.5,5.5 L14.5,5.5 L14.5,8.5 L12.5,8.5 Z
+        M6,13 L18,13 Q19,13 19,14 L19,20 L5,20 L5,14 Q5,13 6,13 Z
+    </Geometry>
+
 </ResourceDictionary>

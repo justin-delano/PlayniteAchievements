@@ -1,0 +1,116 @@
+<settings:ProviderSettingsViewBase x:Class="PlayniteAchievements.Providers.SteamEmulators.SteamEmulatorsSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:settings="clr-namespace:PlayniteAchievements.Providers.Settings"
+             xmlns:controls="clr-namespace:PlayniteAchievements.Views.Controls"
+             mc:Ignorable="d" d:DesignHeight="600" d:DesignWidth="700">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/PlayniteAchievements;component/Providers/ProviderSettingsScopedControlStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20">
+
+            <!-- Provider Header -->
+            <DockPanel Style="{StaticResource ProviderHeaderRowStyle}">
+                <StackPanel Style="{StaticResource ProviderEnableTogglePanelStyle}">
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_ProviderEnabled}" Style="{StaticResource ProviderEnableLabelStyle}"/>
+                    <CheckBox IsChecked="{Binding Settings.IsEnabled, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              AutomationProperties.Name="{DynamicResource LOCPlayAch_Settings_ProviderEnabled}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource ProviderHeaderPanelStyle}">
+                    <Viewbox Style="{StaticResource ProviderHeaderIconStyle}">
+                        <Path Data="{StaticResource GeoSteamEmulators}" Fill="{StaticResource PlayAch.Brush.ProviderSteamEmulators}"/>
+                    </Viewbox>
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Provider_SteamEmulators}" Style="{StaticResource ProviderTitleTextStyle}"/>
+                </StackPanel>
+            </DockPanel>
+
+            <TextBlock Text="{DynamicResource LOCPlayAch_Settings_ProviderDisabledMessage}" Style="{StaticResource ProviderDisabledMessageStyle}"/>
+
+            <TextBlock Text="{DynamicResource LOCPlayAch_Settings_SteamEmulators_Help}"
+                       Style="{StaticResource MutedTextStyle}"
+                       Margin="{StaticResource PlayAch.Thickness.Bottom.Md}"
+                       TextWrapping="Wrap"/>
+
+            <Border Style="{StaticResource SectionBorderStyle}" IsEnabled="{Binding Settings.IsEnabled}">
+                <StackPanel>
+                    <TextBlock x:Name="ConnectionLabel"
+                               Style="{StaticResource SectionHeaderStyle}"/>
+                    <Border Style="{StaticResource SectionAccentRuleStyle}"/>
+
+                    <Border Style="{StaticResource ProviderConfigStatusBorderStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="0"
+                                           Style="{StaticResource ProviderConfigStatusIconStyle}">
+                                    <TextBlock.RenderTransform>
+                                        <ScaleTransform ScaleX="1.5" ScaleY="1.5"/>
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
+
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding AuthStatus, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Border BorderBrush="{DynamicResource PlayAch.Brush.Border}"
+                                    BorderThickness="0,1,0,0"
+                                    Padding="0,12,0,0"
+                                    Margin="0,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_SteamEmulators_ExtraSaveFolders}"
+                                               Foreground="{DynamicResource PlayAch.Brush.Text}"
+                                               Margin="{StaticResource PlayAch.Thickness.Bottom.Sm}"/>
+                                    <controls:ProviderPathListEditor x:Name="ExtraSaveFoldersEditor"/>
+
+                                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_SteamEmulators_ExtraSaveFoldersHint}"
+                                               Style="{StaticResource MutedTextStyle}"
+                                               Margin="{StaticResource PlayAch.Thickness.Top.Sm}"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Margin="{StaticResource PlayAch.Thickness.Top.Lg}"
+                        IsEnabled="{Binding Settings.IsEnabled}"
+                        Grid.IsSharedSizeScope="True">
+                <controls:SettingRow Label="{DynamicResource LOCPlayAch_Settings_SteamEmulators_ScanGameFolders}"
+                                     Hint="{DynamicResource LOCPlayAch_Settings_SteamEmulators_ScanGameFolders_Help}"
+                                     Margin="0">
+                    <CheckBox IsChecked="{Binding Settings.ScanGameFolders, Mode=TwoWay}"/>
+                </controls:SettingRow>
+                <controls:SettingRow Label="{DynamicResource LOCPlayAch_Settings_SteamEmulators_UseSteamDefinitions}"
+                                     Hint="{DynamicResource LOCPlayAch_Settings_SteamEmulators_UseSteamDefinitions_Help}">
+                    <CheckBox IsChecked="{Binding Settings.UseSteamDefinitions, Mode=TwoWay}"/>
+                </controls:SettingRow>
+                <controls:SettingRow Label="{DynamicResource LOCPlayAch_Settings_SteamEmulators_PreferLocalSchema}"
+                                     Hint="{DynamicResource LOCPlayAch_Settings_SteamEmulators_PreferLocalSchema_Help}">
+                    <CheckBox IsChecked="{Binding Settings.PreferLocalSchema, Mode=TwoWay}"/>
+                </controls:SettingRow>
+                <controls:SettingRow Label="{DynamicResource LOCPlayAch_Settings_SteamEmulators_ShowAsSteam}"
+                                     Hint="{DynamicResource LOCPlayAch_Settings_SteamEmulators_ShowAsSteam_Help}">
+                    <CheckBox IsChecked="{Binding Settings.ShowAsSteam, Mode=TwoWay}"/>
+                </controls:SettingRow>
+            </StackPanel>
+
+        </StackPanel>
+    </ScrollViewer>
+</settings:ProviderSettingsViewBase>

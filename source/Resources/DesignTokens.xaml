@@ -51,6 +51,7 @@
     <Color x:Key="PlayAch.Color.ProviderGameJolt">#CCFF00</Color>
     <Color x:Key="PlayAch.Color.ProviderGooglePlay">#0F9D58</Color>
     <Color x:Key="PlayAch.Color.ProviderHoyoverse">#D4ACF8</Color>
+    <Color x:Key="PlayAch.Color.ProviderSteamEmulators">#F472B6</Color>
     <Color x:Key="PlayAch.Color.ProviderManual">#FF652C</Color>
     <Color x:Key="PlayAch.Color.ProviderPsn">#0070D1</Color>
     <Color x:Key="PlayAch.Color.ProviderRetroAchievements">#FFD700</Color>
@@ -134,6 +135,7 @@
     <SolidColorBrush x:Key="PlayAch.Brush.ProviderGameJolt" Color="{StaticResource PlayAch.Color.ProviderGameJolt}"/>
     <SolidColorBrush x:Key="PlayAch.Brush.ProviderGooglePlay" Color="{StaticResource PlayAch.Color.ProviderGooglePlay}"/>
     <SolidColorBrush x:Key="PlayAch.Brush.ProviderHoyoverse" Color="{StaticResource PlayAch.Color.ProviderHoyoverse}"/>
+    <SolidColorBrush x:Key="PlayAch.Brush.ProviderSteamEmulators" Color="{StaticResource PlayAch.Color.ProviderSteamEmulators}"/>
     <SolidColorBrush x:Key="PlayAch.Brush.ProviderManual" Color="{StaticResource PlayAch.Color.ProviderManual}"/>
     <SolidColorBrush x:Key="PlayAch.Brush.ProviderPsn" Color="{StaticResource PlayAch.Color.ProviderPsn}"/>
     <SolidColorBrush x:Key="PlayAch.Brush.ProviderRetroAchievements" Color="{StaticResource PlayAch.Color.ProviderRetroAchievements}"/>
