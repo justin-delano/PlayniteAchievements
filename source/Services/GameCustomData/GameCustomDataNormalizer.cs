@@ -616,6 +616,16 @@ namespace PlayniteAchievements.Services.GameCustomData
                         Value = value
                     };
 
+                case "SteamEmulators":
+                    // The Steam app id is optional: without one the provider detects it.
+                    return new ProviderOverrideData
+                    {
+                        ProviderKey = providerKey,
+                        Value = TryNormalizePositiveInteger(value, out var emulatorAppId)
+                            ? emulatorAppId.ToString(CultureInfo.InvariantCulture)
+                            : null
+                    };
+
                 case "FFXIV":
                 case "Riot":
                 case "GW2":
@@ -833,6 +843,11 @@ namespace PlayniteAchievements.Services.GameCustomData
             if (string.Equals(normalized, "Hypixel", StringComparison.OrdinalIgnoreCase))
             {
                 return "Hypixel";
+            }
+
+            if (string.Equals(normalized, "SteamEmulators", StringComparison.OrdinalIgnoreCase))
+            {
+                return "SteamEmulators";
             }
 
             if (string.Equals(normalized, "Meta", StringComparison.OrdinalIgnoreCase))

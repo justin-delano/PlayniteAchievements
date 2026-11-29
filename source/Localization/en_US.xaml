@@ -276,6 +276,7 @@
     <sys:String x:Key="LOCPlayAch_Provider_RPCS3">RPCS3</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_ShadPS4">ShadPS4</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Steam">Steam</sys:String>
+    <sys:String x:Key="LOCPlayAch_Provider_SteamEmulators">Steam Emulators</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Ubisoft">Ubisoft</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Vita3K">Vita3K</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Xbox">Xbox</sys:String>
@@ -423,6 +424,7 @@
     <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderHint">Force this game to use one supported achievement platform, or clear the override to use automatic matching.</sys:String>
     <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderInvalid">Select a supported platform override.</sys:String>
     <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderValueLabel_Steam">Steam App ID</sys:String>
+    <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderValueLabel_SteamEmulators">Steam App ID (optional)</sys:String>
     <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderValueLabel_GameJolt">Game Jolt Game ID</sys:String>
     <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderValueLabel_Meta">Meta App ID</sys:String>
     <sys:String x:Key="LOCPlayAch_ManageAchievements_Overrides_ProviderValueLabel_RetroAchievements">RetroAchievements Game ID</sys:String>
@@ -1118,6 +1120,25 @@
     <!-- Provider: Steam -->
     <sys:String x:Key="LOCPlayAch_Settings_SteamInstallPathOverride">Steam Install Path Override</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamInstallPathOverride_Help">Optional. Leave empty to detect Steam from the current-user registry. Used for instant in-game monitoring and local offline refreshes.</sys:String>
+
+    <!-- Provider: Steam Emulators -->
+    <!-- Settings_SteamEmulators_Help: leave the emulator names and file names untranslated. -->
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_Help">Reads the achievement save files Steam emulators write (Goldberg/GSE, CODEX, RUNE, OnlineFix, EMPRESS, RLD!, SKIDROW, CreamAPI, 3DM, ALI213, RAZOR1911): in AppData, Documents and ProgramData, and in the game's own folder. A game is matched by its Steam app id, found in its emulator files (steam_appid.txt, steam_settings, emulator .ini files), in a Steam store link, or set in Manage Achievements &gt; Platform Override &gt; Steam Emulators.</sys:String>
+    <!-- Settings_SteamEmulators_StatusFound: {0} is the number of folders found, {1} their names -->
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_StatusFound">{0} emulator save folder(s) found: {1}</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_StatusNone">No emulator save folders found yet. Games can still be read from their install folders.</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_ExtraSaveFolders">Extra Save Folders</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_ExtraSaveFoldersHint">Optional. Folders laid out like an emulator save folder (&lt;folder&gt;\&lt;Steam app id&gt;\...), for saves moved from their default location.</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_ScanGameFolders">Scan Game Folders</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_ScanGameFolders_Help">Also read app ids, saves and achievement lists kept inside each game's install folder (steam_settings, SteamData\user_stats.ini, 3DM and ALI213 profiles).</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_UseSteamDefinitions">Achievement Lists From Steam</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_UseSteamDefinitions_Help">When this plugin is signed in to Steam, take each game's achievement list from Steam: every achievement, translated text and global rarity. Without a Steam sign-in, the game's steam_settings\achievements.json is used, or only the unlocked achievements are shown.</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_PreferLocalSchema">Prefer the Game's Own List</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_PreferLocalSchema_Help">Use the game's steam_settings\achievements.json before asking Steam, so games that ship one never go online.</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_ShowAsSteam">Show as Steam</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulators_ShowAsSteam_Help">Show games read from emulator saves under the Steam platform instead of Steam Emulators.</sys:String>
+    <sys:String x:Key="LOCPlayAch_SteamEmulatorsValidation_FolderMissing">Folder not found</sys:String>
+
     <!-- Provider: RPCS3 -->
     <sys:String x:Key="LOCPlayAch_Settings_Rpcs3ExecutablePath">Executable Path</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_Rpcs3ExecutablePathHint">Path to rpcs3.exe.</sys:String>
