@@ -893,15 +893,15 @@
     <sys:String x:Key="LOCPlayAch_Settings_ToastPreviewSampleDescription">実績説明の例。</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_CapturePrompt">ショートカットを押してください...</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_CategoryModeHelp">カテゴリーのグループ化ショートカットは、アクティブなウィンドウにカテゴリ切り替え機能付きの実績グリッドが表示されている場合に機能します。</sys:String>
-    <sys:String x:Key="LOCPlayAch_Hotkeys_ControllerButtonFormat">Button {0}</sys:String>
+    <sys:String x:Key="LOCPlayAch_Hotkeys_ControllerButtonFormat">ボタン {0}</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_ControllerCapturePrompt">Hold buttons, then release</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_ControllerHelp">Button combinations on XInput and DirectInput controllers. A combination fires when its last button is pressed while the others are held. The buttons still reach the game or Playnite.</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_Description">実績ウィンドウや概要ウィンドウを開くショートカットを設定します。ゲームに関連したホットキーは、実行中のゲームを優先し、なければ選択中のゲームを対象とします。</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_DuplicateShortcut">そのショートカットはすでに割り当てられています。</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_Enable">実績ホットキーを有効にする</sys:String>
-    <sys:String x:Key="LOCPlayAch_Hotkeys_EnableController">Enable controller shortcuts</sys:String>
-    <sys:String x:Key="LOCPlayAch_Hotkeys_KeyboardColumn">Keyboard</sys:String>
-    <sys:String x:Key="LOCPlayAch_Hotkeys_ControllerColumn">Controller</sys:String>
+    <sys:String x:Key="LOCPlayAch_Hotkeys_EnableController">コントローラーショートカットを有効にする</sys:String>
+    <sys:String x:Key="LOCPlayAch_Hotkeys_KeyboardColumn">キーボード</sys:String>
+    <sys:String x:Key="LOCPlayAch_Hotkeys_ControllerColumn">コントローラー</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_EnableGlobal">グローバルホットキーを有効にする</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_FireTestNotification">通知を再実行</sys:String>
     <sys:String x:Key="LOCPlayAch_Hotkeys_FireTestNotificationHelp">実行中のゲームで最後に獲得した実績の通知、スクリーンショット、録画を再度実行します。</sys:String>
@@ -1768,7 +1768,7 @@
     <sys:String x:Key="LOCPlayAch_Common_Previous">Previous</sys:String>
     <sys:String x:Key="LOCPlayAch_YearReview_Year">Year</sys:String>
     <!-- YearReview_PngImage: file type name in the save dialog -->
-    <sys:String x:Key="LOCPlayAch_YearReview_PngImage">PNG image</sys:String>
+    <sys:String x:Key="LOCPlayAch_YearReview_PngImage">PNG 画像</sys:String>
     <sys:String x:Key="LOCPlayAch_YearReview_Rarest">Rarest</sys:String>
     <sys:String x:Key="LOCPlayAch_YearReview_TopFiveRarest">Top 5 rarest</sys:String>
     <sys:String x:Key="LOCPlayAch_YearReview_RarestPerPlatform">Rarest per platform</sys:String>
@@ -1780,9 +1780,9 @@
     <sys:String x:Key="LOCPlayAch_YearReview_AverageRateInGame">average unlock rate in {0}</sys:String>
     <!-- YearReview_CardClassic, CardPoster, CardBanner: styles of the shareable card -->
     <sys:String x:Key="LOCPlayAch_YearReview_ShowInOverview">Show in Overview</sys:String>
-    <sys:String x:Key="LOCPlayAch_YearReview_CardClassic">Classic</sys:String>
-    <sys:String x:Key="LOCPlayAch_YearReview_CardPoster">Poster</sys:String>
-    <sys:String x:Key="LOCPlayAch_YearReview_CardBanner">Banner</sys:String>
+    <sys:String x:Key="LOCPlayAch_YearReview_CardClassic">クラシック</sys:String>
+    <sys:String x:Key="LOCPlayAch_YearReview_CardPoster">ポスター</sys:String>
+    <sys:String x:Key="LOCPlayAch_YearReview_CardBanner">バナー</sys:String>
 
     <!-- ================================================================= -->
     <!-- 19 Workshop -->
