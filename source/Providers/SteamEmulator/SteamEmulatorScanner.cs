@@ -33,7 +33,24 @@ namespace PlayniteAchievements.Providers.SteamEmulator
         private static readonly HttpClient Http = CreateHttpClient();
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, SteamSchemaCacheEntry> SteamSchemaCache =
             new System.Collections.Concurrent.ConcurrentDictionary<int, SteamSchemaCacheEntry>();
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AppIdCacheEntry> AppIdCache =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, AppIdCacheEntry>(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan SteamSchemaCacheLifetime = TimeSpan.FromHours(24);
+
+        /// <summary>Ini files different Steam emulators use to declare the game's app id.</summary>
+        private static readonly string[] AppIdIniFiles =
+        {
+            "ColdClientLoader.ini",
+            "SmartSteamEmu.ini",
+            "steam_emu.ini",
+            "steam_api.ini",
+            "ALI213.ini"
+        };
+
+        private static readonly string[] NestedScanSkipFolders =
+        {
+            "_CommonRedist", "_Redist", "Redist", "Redistributables", "DirectX", "dotnet", "Support"
+        };
 
         private readonly ILogger _logger;
         private readonly PlayniteAchievementsSettings _settings;
@@ -248,8 +265,53 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 return true;
             }
 
-            foreach (var folder in GetGameFolders(game))
+            var folders = GetGameFolders(game).ToList();
+            if (TryResolveAppIdInFolders(folders, out appId, out source))
             {
+                return true;
+            }
+
+            // Repacks often keep the emulator files one folder down (e.g. "Game" inside the
+            // installed root), so check the immediate children before giving up.
+            var cacheKey = string.Join("|", folders);
+            if (AppIdCache.TryGetValue(cacheKey, out var cached))
+            {
+                appId = cached.AppId;
+                source = cached.Source;
+                return appId > 0;
+            }
+
+            var nested = GetNestedGameFolders(folders).ToList();
+            var found = nested.Count > 0 && TryResolveAppIdInFolders(nested, out appId, out source);
+            if (found)
+            {
+                source = source + " (subfolder)";
+            }
+
+            AppIdCache[cacheKey] = new AppIdCacheEntry { AppId = found ? appId : 0, Source = source };
+            return found;
+        }
+
+        /// <summary>
+        /// Resolves the app id from a list of folders: <c>steam_appid.txt</c>, the
+        /// <c>steam_settings</c> copy, and every emulator ini file.
+        /// </summary>
+        internal static bool TryResolveAppIdInFolders(IEnumerable<string> folders, out int appId, out string source)
+        {
+            appId = 0;
+            source = null;
+            if (folders == null)
+            {
+                return false;
+            }
+
+            foreach (var folder in folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                {
+                    continue;
+                }
+
                 if (TryReadAppIdFile(Path.Combine(folder, "steam_appid.txt"), out appId))
                 {
                     source = "steam_appid.txt";
@@ -262,20 +324,42 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                     return true;
                 }
 
-                if (TryReadColdClientAppId(Path.Combine(folder, "ColdClientLoader.ini"), out appId))
+                foreach (var ini in AppIdIniFiles)
                 {
-                    source = "ColdClientLoader.ini";
-                    return true;
-                }
-
-                if (TryReadIniAppId(Path.Combine(folder, "SmartSteamEmu.ini"), out appId))
-                {
-                    source = "SmartSteamEmu.ini";
-                    return true;
+                    if (TryReadIniAppId(Path.Combine(folder, ini), out appId))
+                    {
+                        source = ini;
+                        return true;
+                    }
                 }
             }
 
             return false;
+        }
+
+        private static IEnumerable<string> GetNestedGameFolders(IEnumerable<string> folders)
+        {
+            foreach (var folder in folders)
+            {
+                List<string> children;
+                try
+                {
+                    children = Directory.GetDirectories(folder)
+                        .Where(child => !NestedScanSkipFolders.Any(skip =>
+                            string.Equals(Path.GetFileName(child), skip, StringComparison.OrdinalIgnoreCase)))
+                        .Take(64)
+                        .ToList();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (var child in children)
+                {
+                    yield return child;
+                }
+            }
         }
 
         private IEnumerable<string> GetGameFolders(Game game)
@@ -333,11 +417,6 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             {
                 return false;
             }
-        }
-
-        private static bool TryReadColdClientAppId(string path, out int appId)
-        {
-            return TryReadIniAppId(path, out appId);
         }
 
         private static bool TryReadIniAppId(string path, out int appId)
@@ -871,6 +950,8 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 File.Exists(Path.Combine(folder, "steam_api64.dll")) ||
                 File.Exists(Path.Combine(folder, "steam_api.dll")) ||
                 File.Exists(Path.Combine(folder, "SmartSteamEmu.ini")) ||
+                File.Exists(Path.Combine(folder, "steam_emu.ini")) ||
+                File.Exists(Path.Combine(folder, "ALI213.ini")) ||
                 Directory.Exists(Path.Combine(folder, "steam_settings")));
         }
 
@@ -1407,6 +1488,12 @@ namespace PlayniteAchievements.Providers.SteamEmulator
     {
         public DateTime FetchedUtc { get; set; }
         public List<AchievementDefinition> Definitions { get; set; }
+    }
+
+    internal sealed class AppIdCacheEntry
+    {
+        public int AppId { get; set; }
+        public string Source { get; set; }
     }
 
     internal sealed class ProgressState
