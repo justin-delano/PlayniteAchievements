@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -18,8 +19,9 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 {
     /// <summary>
     /// Discovers Steam emulator achievement data for a game: the Steam app id, the achievement
-    /// definitions shipped with the repack (or fetched from Steam) and the unlock state the
-    /// emulator writes to its save folder.
+    /// definitions shipped with the repack (or fetched from Steam) and the unlock state written
+    /// by the emulator. Supported emulators: Goldberg, GSE, CODEX, RUNE, EMPRESS, ALI213,
+    /// OnlineFix, DARKSiDERS, SKIDROW, Steam's own ProgramData profile and SmartSteamEmu (SSE).
     /// </summary>
     internal sealed class SteamEmulatorScanner
     {
@@ -79,14 +81,14 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 return false;
             }
 
-            if (FindProgressPath(appId) != null || HasLocalDefinitions(game))
+            if (HasAnyProgressFile(appId) || HasLocalDefinitions(game))
             {
                 return true;
             }
 
             // A repack with an emulator but no achievements recorded yet still belongs to this
             // provider: the first unlock then shows up on the next refresh.
-            return HasEmulatorMarkers(game, appId);
+            return HasEmulatorMarkers(game);
         }
 
         public async Task<RebuildPayload> RefreshAsync(
@@ -130,15 +132,15 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 
             cancel.ThrowIfCancellationRequested();
 
-            var progressPath = FindProgressPath(appId);
-            var progress = ReadProgress(progressPath);
-
             var definitions = ReadLocalDefinitions(game);
             if (definitions.Count == 0)
             {
                 definitions = FetchSteamDefinitions(appId);
             }
 
+            cancel.ThrowIfCancellationRequested();
+
+            var progress = ReadAllProgress(appId, definitions);
             if (definitions.Count == 0 && progress.Count == 0)
             {
                 _logger?.Info(
@@ -183,7 +185,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             var unlocked = achievements.Count(achievement => achievement.Unlocked);
             _logger?.Info(
                 $"[SteamEmulator] '{game.Name}': {achievements.Count} achievements ({unlocked} unlocked) " +
-                $"for appid {appId} (appid from {appIdSource}; progress '{progressPath ?? "none"}').");
+                $"for appid {appId} (appid from {appIdSource}).");
 
             return new GameAchievementData
             {
@@ -261,6 +263,12 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                     source = "ColdClientLoader.ini";
                     return true;
                 }
+
+                if (TryReadIniAppId(Path.Combine(folder, "SmartSteamEmu.ini"), out appId))
+                {
+                    source = "SmartSteamEmu.ini";
+                    return true;
+                }
             }
 
             return false;
@@ -325,6 +333,11 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 
         private static bool TryReadColdClientAppId(string path, out int appId)
         {
+            return TryReadIniAppId(path, out appId);
+        }
+
+        private static bool TryReadIniAppId(string path, out int appId)
+        {
             appId = 0;
             try
             {
@@ -363,45 +376,356 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             return false;
         }
 
-        // ===================== SAVE FOLDERS =====================
+        // ===================== LOCATIONS =====================
 
-        private IEnumerable<string> GetSaveRoots()
+        private static string PublicDocuments =>
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments);
+
+        private static string MyDocuments =>
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        private static string RoamingAppData =>
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        private static string ProgramData =>
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+
+        private IEnumerable<string> GetJsonSaveRoots()
         {
             var roots = new List<string>();
-            var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            if (!string.IsNullOrWhiteSpace(roaming))
+            if (!string.IsNullOrWhiteSpace(RoamingAppData))
             {
-                roots.Add(Path.Combine(roaming, "Goldberg SteamEmu Saves"));
-                roots.Add(Path.Combine(roaming, "GSE Saves"));
+                roots.Add(Path.Combine(RoamingAppData, "Goldberg SteamEmu Saves"));
+                roots.Add(Path.Combine(RoamingAppData, "GSE Saves"));
+                roots.Add(Path.Combine(RoamingAppData, "EMPRESS"));
             }
 
             roots.AddRange(_providerSettings.AdditionalSaveFolders ?? new List<string>());
             return roots;
         }
 
-        internal string FindProgressPath(int appId)
+        private static IEnumerable<string> GetCodexRuneRoots()
+        {
+            if (!string.IsNullOrWhiteSpace(PublicDocuments))
+            {
+                yield return Path.Combine(PublicDocuments, "Steam", "CODEX");
+                yield return Path.Combine(PublicDocuments, "Steam", "RUNE");
+            }
+
+            if (!string.IsNullOrWhiteSpace(RoamingAppData))
+            {
+                yield return Path.Combine(RoamingAppData, "Steam", "CODEX");
+                yield return Path.Combine(RoamingAppData, "Steam", "RUNE");
+            }
+        }
+
+        private static IEnumerable<string> GetOnlineFixRoots()
+        {
+            if (!string.IsNullOrWhiteSpace(PublicDocuments))
+            {
+                yield return Path.Combine(PublicDocuments, "OnlineFix");
+            }
+        }
+
+        private static IEnumerable<string> GetSkidrowRoots()
+        {
+            if (!string.IsNullOrWhiteSpace(MyDocuments))
+            {
+                yield return Path.Combine(MyDocuments, "SKIDROW");
+                yield return Path.Combine(MyDocuments, "DARKSiDERS");
+            }
+        }
+
+        private static IEnumerable<string> GetAli213Roots()
+        {
+            if (!string.IsNullOrWhiteSpace(MyDocuments))
+            {
+                yield return Path.Combine(MyDocuments, "VALVE");
+            }
+        }
+
+        private IEnumerable<string> GetProgramDataSteamUsers()
+        {
+            if (string.IsNullOrWhiteSpace(ProgramData))
+            {
+                return Enumerable.Empty<string>();
+            }
+
+            try
+            {
+                var steamRoot = Path.Combine(ProgramData, "Steam");
+                return Directory.Exists(steamRoot)
+                    ? Directory.GetDirectories(steamRoot)
+                    : Enumerable.Empty<string>();
+            }
+            catch
+            {
+                return Enumerable.Empty<string>();
+            }
+        }
+
+        internal bool HasAnyProgressFile(int appId)
         {
             if (appId <= 0)
             {
-                return null;
+                return false;
             }
 
+            try
+            {
+                var appIdText = appId.ToString(CultureInfo.InvariantCulture);
+
+                foreach (var root in GetJsonSaveRoots())
+                {
+                    if (string.IsNullOrWhiteSpace(root))
+                    {
+                        continue;
+                    }
+
+                    if (File.Exists(Path.Combine(root, appIdText, "achievements.json")) ||
+                        File.Exists(Path.Combine(root, appIdText, "remote", appIdText, "achievements.json")))
+                    {
+                        return true;
+                    }
+                }
+
+                foreach (var root in GetCodexRuneRoots())
+                {
+                    if (File.Exists(Path.Combine(root, appIdText, "achievements.ini")))
+                    {
+                        return true;
+                    }
+                }
+
+                foreach (var root in GetOnlineFixRoots())
+                {
+                    if (File.Exists(Path.Combine(root, appIdText, "stats", "achievements.ini")))
+                    {
+                        return true;
+                    }
+                }
+
+                foreach (var root in GetSkidrowRoots())
+                {
+                    if (File.Exists(Path.Combine(root, appIdText, "SteamEmu", "UserStats", "achiev.ini")))
+                    {
+                        return true;
+                    }
+                }
+
+                foreach (var root in GetAli213Roots())
+                {
+                    if (File.Exists(Path.Combine(root, appIdText, "ALI213", "Stats", "Achievements.Bin")))
+                    {
+                        return true;
+                    }
+                }
+
+                foreach (var user in GetProgramDataSteamUsers())
+                {
+                    if (File.Exists(Path.Combine(user, appIdText, "stats", "achievements.ini")))
+                    {
+                        return true;
+                    }
+                }
+
+                var sse = Path.Combine(RoamingAppData ?? string.Empty, "SmartSteamEmu", appIdText, "stats.bin");
+                return File.Exists(sse);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // ===================== PROGRESS =====================
+
+        private Dictionary<string, ProgressState> ReadAllProgress(int appId, List<AchievementDefinition> definitions)
+        {
+            var result = new Dictionary<string, ProgressState>(StringComparer.OrdinalIgnoreCase);
             var appIdText = appId.ToString(CultureInfo.InvariantCulture);
-            foreach (var root in GetSaveRoots())
+
+            foreach (var root in GetJsonSaveRoots())
             {
                 if (string.IsNullOrWhiteSpace(root))
                 {
                     continue;
                 }
 
-                var candidate = Path.Combine(root, appIdText, "achievements.json");
-                if (File.Exists(candidate))
-                {
-                    return candidate;
-                }
+                ReadJsonProgress(Path.Combine(root, appIdText, "achievements.json"), result);
+                ReadJsonProgress(Path.Combine(root, appIdText, "remote", appIdText, "achievements.json"), result);
             }
 
-            return null;
+            foreach (var root in GetCodexRuneRoots())
+            {
+                ReadIniProgress(Path.Combine(root, appIdText, "achievements.ini"), result, IniFlavor.Default);
+            }
+
+            foreach (var root in GetOnlineFixRoots())
+            {
+                ReadIniProgress(Path.Combine(root, appIdText, "stats", "achievements.ini"), result, IniFlavor.Default);
+            }
+
+            foreach (var root in GetSkidrowRoots())
+            {
+                ReadSkidrowProgress(Path.Combine(root, appIdText, "SteamEmu", "UserStats", "achiev.ini"), result);
+            }
+
+            foreach (var root in GetAli213Roots())
+            {
+                ReadIniProgress(Path.Combine(root, appIdText, "ALI213", "Stats", "Achievements.Bin"), result, IniFlavor.Default);
+            }
+
+            foreach (var user in GetProgramDataSteamUsers())
+            {
+                ReadIniProgress(Path.Combine(user, appIdText, "stats", "achievements.ini"), result, IniFlavor.Default);
+            }
+
+            ReadSseProgress(
+                Path.Combine(RoamingAppData ?? string.Empty, "SmartSteamEmu", appIdText, "stats.bin"),
+                definitions,
+                result);
+
+            return result;
+        }
+
+        private void ReadJsonProgress(string path, Dictionary<string, ProgressState> target)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
+            try
+            {
+                ParseProgressInto(File.ReadAllText(path), target);
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[SteamEmulator] Unreadable progress at '{path}' ({ex.Message}).");
+            }
+        }
+
+        private void ReadIniProgress(string path, Dictionary<string, ProgressState> target, IniFlavor flavor)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
+            try
+            {
+                ParseIniProgressInto(File.ReadAllLines(path), target, flavor);
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[SteamEmulator] Unreadable emulator ini at '{path}' ({ex.Message}).");
+            }
+        }
+
+        private void ReadSkidrowProgress(string path, Dictionary<string, ProgressState> target)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                return;
+            }
+
+            try
+            {
+                ParseSkidrowProgressInto(File.ReadAllLines(path), target);
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[SteamEmulator] Unreadable SKIDROW/DARKSiDERS file at '{path}' ({ex.Message}).");
+            }
+        }
+
+        /// <summary>
+        /// SmartSteamEmu stores fixed 24-byte records: a 4-byte count header, then each record's
+        /// first 4 bytes hold the CRC32 of the achievement name (stored big-endian) and bytes 8-11
+        /// the unlock time. Names are recovered from the CRC of the known definitions.
+        /// </summary>
+        private void ReadSseProgress(string path, List<AchievementDefinition> definitions, Dictionary<string, ProgressState> target)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || definitions == null || definitions.Count == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var definition in definitions)
+                {
+                    if (string.IsNullOrWhiteSpace(definition.Name))
+                    {
+                        continue;
+                    }
+
+                    var hash = FormatCrcHash(Crc32.Compute(Encoding.ASCII.GetBytes(definition.Name)));
+                    if (!names.ContainsKey(hash))
+                    {
+                        names.Add(hash, definition.Name);
+                    }
+                }
+
+                var bytes = File.ReadAllBytes(path);
+                if (bytes.Length < 4)
+                {
+                    return;
+                }
+
+                var recordCount = BitConverter.ToInt32(bytes, 0);
+                var usable = Math.Min(recordCount, (bytes.Length - 4) / 24);
+                for (var i = 0; i < usable; i++)
+                {
+                    var offset = 4 + (i * 24);
+                    var nameBytes = new[] { bytes[offset + 3], bytes[offset + 2], bytes[offset + 1], bytes[offset] };
+                    var hash = FormatCrcHash(nameBytes);
+                    if (!names.TryGetValue(hash, out var name))
+                    {
+                        continue;
+                    }
+
+                    var unlockTime = BitConverter.ToInt32(bytes, offset + 8);
+                    if (unlockTime <= 0)
+                    {
+                        continue;
+                    }
+
+                    target[name] = new ProgressState
+                    {
+                        Unlocked = true,
+                        UnlockTimeUtc = FromUnixSeconds(unlockTime)
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[SteamEmulator] Unreadable SmartSteamEmu stats at '{path}' ({ex.Message}).");
+            }
+        }
+
+        private static string FormatCrcHash(byte[] hash)
+        {
+            return string.Join("-", hash.Select(b => b.ToString("X2", CultureInfo.InvariantCulture)));
+        }
+
+        private static DateTime? FromUnixSeconds(long seconds)
+        {
+            if (seconds <= 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                return DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         // ===================== DEFINITIONS =====================
@@ -412,11 +736,12 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 File.Exists(Path.Combine(folder, "steam_settings", "achievements.json")));
         }
 
-        private bool HasEmulatorMarkers(Game game, int appId)
+        private bool HasEmulatorMarkers(Game game)
         {
             return GetGameFolders(game).Any(folder =>
                 File.Exists(Path.Combine(folder, "steam_api64.dll")) ||
                 File.Exists(Path.Combine(folder, "steam_api.dll")) ||
+                File.Exists(Path.Combine(folder, "SmartSteamEmu.ini")) ||
                 Directory.Exists(Path.Combine(folder, "steam_settings")));
         }
 
@@ -546,12 +871,11 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             return result;
         }
 
-        internal static Dictionary<string, ProgressState> ParseProgress(string json)
+        internal static void ParseProgressInto(string json, Dictionary<string, ProgressState> target)
         {
-            var result = new Dictionary<string, ProgressState>(StringComparer.OrdinalIgnoreCase);
-            if (string.IsNullOrWhiteSpace(json))
+            if (string.IsNullOrWhiteSpace(json) || target == null)
             {
-                return result;
+                return;
             }
 
             JToken root;
@@ -561,7 +885,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             }
             catch
             {
-                return result;
+                return;
             }
 
             var rows = root as JArray ?? root["achievements"] as JArray ?? root["Achievements"] as JArray;
@@ -572,67 +896,219 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                     var name = ReadString(row, "name", "Name", "apiName");
                     if (!string.IsNullOrWhiteSpace(name))
                     {
-                        result[name] = ReadProgress(row);
+                        Merge(target, name, ReadProgressState(row));
                     }
                 }
 
-                return result;
+                return;
             }
 
             if (root is JObject map)
             {
                 foreach (var property in map.Properties())
                 {
-                    if (property.Value is JObject state &&
-                        (state["achieved"] != null || state["Achieved"] != null ||
-                         state["unlock_time"] != null || state["unlocktime"] != null))
+                    if (!(property.Value is JObject state))
                     {
-                        result[property.Name] = ReadProgress(state);
+                        continue;
+                    }
+
+                    if (state["achieved"] != null || state["Achieved"] != null ||
+                        state["earned"] != null || state["Earned"] != null ||
+                        state["unlocked"] != null || state["Unlocked"] != null ||
+                        state["unlock_time"] != null || state["unlocktime"] != null ||
+                        state["earned_time"] != null)
+                    {
+                        Merge(target, property.Name, ReadProgressState(state));
+                    }
+                }
+            }
+        }
+
+        internal static void ParseIniProgressInto(string[] lines, Dictionary<string, ProgressState> target, IniFlavor flavor)
+        {
+            if (lines == null || target == null)
+            {
+                return;
+            }
+
+            string current = null;
+            var achieved = false;
+            long unlockTime = 0;
+
+            void Flush()
+            {
+                if (string.IsNullOrWhiteSpace(current))
+                {
+                    return;
+                }
+
+                if (achieved || unlockTime > 0)
+                {
+                    Merge(target, current, new ProgressState
+                    {
+                        Unlocked = true,
+                        UnlockTimeUtc = FromUnixSeconds(unlockTime)
+                    });
+                }
+
+                current = null;
+                achieved = false;
+                unlockTime = 0;
+            }
+
+            foreach (var raw in lines)
+            {
+                var line = (raw ?? string.Empty).Trim();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                if (line.StartsWith("[") && line.EndsWith("]"))
+                {
+                    Flush();
+                    var section = line.Substring(1, line.Length - 2).Trim();
+                    if (IsIgnoredSection(section))
+                    {
+                        continue;
+                    }
+
+                    current = section;
+                    continue;
+                }
+
+                var separator = line.IndexOf('=');
+                if (separator <= 0)
+                {
+                    continue;
+                }
+
+                var key = line.Substring(0, separator).Trim();
+                var value = line.Substring(separator + 1).Trim().Trim('"');
+
+                if (key.Equals("HaveAchieved", StringComparison.OrdinalIgnoreCase))
+                {
+                    achieved = value == "1" || value.Equals("true", StringComparison.OrdinalIgnoreCase);
+                }
+                else if (key.Equals("achieved", StringComparison.OrdinalIgnoreCase))
+                {
+                    achieved = value.Equals("true", StringComparison.OrdinalIgnoreCase) || value == "1";
+                }
+                else if (key.Equals("State", StringComparison.OrdinalIgnoreCase))
+                {
+                    achieved = value != "0" && value.Trim('0').Length > 0;
+                }
+                else if (key.Equals("UnlockTime", StringComparison.OrdinalIgnoreCase) ||
+                         key.Equals("HaveAchievedTime", StringComparison.OrdinalIgnoreCase) ||
+                         key.Equals("timestamp", StringComparison.OrdinalIgnoreCase) ||
+                         key.Equals("Time", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+                    {
+                        unlockTime = parsed;
                     }
                 }
             }
 
-            return result;
+            Flush();
         }
 
-        private Dictionary<string, ProgressState> ReadProgress(string path)
+        internal static void ParseSkidrowProgressInto(string[] lines, Dictionary<string, ProgressState> target)
         {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            if (lines == null || target == null)
             {
-                return new Dictionary<string, ProgressState>(StringComparer.OrdinalIgnoreCase);
+                return;
             }
 
-            try
+            var inSection = false;
+            foreach (var raw in lines)
             {
-                return ParseProgress(File.ReadAllText(path));
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warn($"[SteamEmulator] Unreadable progress at '{path}' ({ex.Message}).");
-                return new Dictionary<string, ProgressState>(StringComparer.OrdinalIgnoreCase);
+                var line = (raw ?? string.Empty).Trim();
+                if (line.Length == 0)
+                {
+                    continue;
+                }
+
+                if (line.StartsWith("[") && line.EndsWith("]"))
+                {
+                    inSection = line.Equals("[AchievementsUnlockTimes]", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+
+                if (!inSection)
+                {
+                    continue;
+                }
+
+                var separator = line.IndexOf('=');
+                if (separator <= 0)
+                {
+                    continue;
+                }
+
+                var name = line.Substring(0, separator).Trim();
+                var value = line.Substring(separator + 1).Trim();
+                if (name.Length == 0 ||
+                    !long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seconds) ||
+                    seconds <= 0)
+                {
+                    continue;
+                }
+
+                Merge(target, name, new ProgressState
+                {
+                    Unlocked = true,
+                    UnlockTimeUtc = FromUnixSeconds(seconds)
+                });
             }
         }
 
-        private static ProgressState ReadProgress(JObject row)
+        private static bool IsIgnoredSection(string section)
+        {
+            return string.Equals(section, "Steam", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(section, "Stats", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(section, "AchievementsUnlockTimes", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void Merge(Dictionary<string, ProgressState> target, string name, ProgressState state)
+        {
+            if (target == null || string.IsNullOrWhiteSpace(name) || state == null)
+            {
+                return;
+            }
+
+            if (target.TryGetValue(name, out var existing))
+            {
+                if (existing.Unlocked && !state.Unlocked)
+                {
+                    return;
+                }
+
+                if (existing.Unlocked && state.Unlocked)
+                {
+                    // Keep the earliest recorded unlock so several emulators agree on one date.
+                    if (existing.UnlockTimeUtc.HasValue &&
+                        state.UnlockTimeUtc.HasValue &&
+                        existing.UnlockTimeUtc <= state.UnlockTimeUtc)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            target[name] = state;
+        }
+
+        private static ProgressState ReadProgressState(JObject row)
         {
             var state = new ProgressState
             {
-                Unlocked = ReadBool(row, "achieved", "Achieved", "unlocked", "Unlocked")
+                Unlocked = ReadBool(row, "achieved", "Achieved", "earned", "Earned", "unlocked", "Unlocked")
             };
 
-            var unlock = ReadLong(row, "unlock_time", "unlockTime", "UnlockTime", "unlockedAt");
-            if (unlock.HasValue && unlock.Value > 0)
-            {
-                try
-                {
-                    state.UnlockTimeUtc = DateTimeOffset.FromUnixTimeSeconds(unlock.Value).UtcDateTime;
-                }
-                catch
-                {
-                    state.UnlockTimeUtc = null;
-                }
-            }
-
+            var unlock = ReadLong(row, "unlock_time", "unlockTime", "unlocktime", "UnlockTime",
+                "earned_time", "earnedTime", "unlockedAt", "timestamp");
+            state.UnlockTimeUtc = FromUnixSeconds(unlock ?? 0);
             if (state.UnlockTimeUtc.HasValue)
             {
                 state.Unlocked = true;
@@ -728,6 +1204,54 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             }
 
             return null;
+        }
+    }
+
+    internal enum IniFlavor
+    {
+        Default
+    }
+
+    /// <summary>
+    /// Classic CRC32 (poly 0xEDB88320) used by SmartSteamEmu to hash achievement names in stats.bin.
+    /// </summary>
+    internal static class Crc32
+    {
+        private static readonly uint[] Table = CreateTable();
+
+        private static uint[] CreateTable()
+        {
+            var table = new uint[256];
+            for (uint i = 0; i < 256; i++)
+            {
+                var value = i;
+                for (var bit = 0; bit < 8; bit++)
+                {
+                    value = (value & 1) != 0 ? 0xEDB88320u ^ (value >> 1) : value >> 1;
+                }
+
+                table[i] = value;
+            }
+
+            return table;
+        }
+
+        public static byte[] Compute(byte[] data)
+        {
+            var crc = 0xFFFFFFFFu;
+            foreach (var b in data)
+            {
+                crc = Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
+            }
+
+            crc ^= 0xFFFFFFFFu;
+            return new[]
+            {
+                (byte)(crc >> 24),
+                (byte)(crc >> 16),
+                (byte)(crc >> 8),
+                (byte)crc
+            };
         }
     }
 
