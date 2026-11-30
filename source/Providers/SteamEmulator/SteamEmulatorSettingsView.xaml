@@ -59,6 +59,14 @@
                     <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Mirror}"
                               IsChecked="{Binding Settings.MirrorAchievementsToGameFolder, Mode=TwoWay}"
                               Margin="0,10,0,0"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_ResolveFromStore}"
+                              IsChecked="{Binding Settings.ResolveAppIdFromSteamStore, Mode=TwoWay}"
+                              Margin="0,10,0,0"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Diagnostics}"
+                              IsChecked="{Binding Settings.ShowSteamEmulatorDiagnostics, Mode=TwoWay}"
+                              Margin="0,10,0,0"/>
                 </StackPanel>
             </Border>
 

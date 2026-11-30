@@ -282,6 +282,10 @@
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ApiKey">Steam Web API key (optional)</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_UseApi">Download missing definitions from Steam</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Mirror">Write unlocked achievements into the game folder (&#x25A0; .playnite-achievements.json) so saves and backups keep them together</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ResolveFromStore">Detect the App ID from the public Steam store when the emulator files don't declare it</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Diagnostics">Notify when a detected emulator has no achievement data yet</sys:String>
+    <sys:String x:Key="LOCPlayAch_SteamEmulator_NoData">{0}: the Steam emulator was detected (App ID {1}, from {2}), but no achievements have been recorded yet. Unlock one in game and refresh, or set a Steam Web API key to at least see the full achievement list.</sys:String>
+    <sys:String x:Key="LOCPlayAch_SteamEmulator_NoDataSummary">{0} detected repacks have no achievement data yet: {1}. Unlock an achievement in game and refresh, or set a Steam Web API key to at least see the full lists.</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Ubisoft">Ubisoft</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Vita3K">Vita3K</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Xbox">Xbox</sys:String>

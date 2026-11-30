@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -44,8 +45,81 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             "SmartSteamEmu.ini",
             "steam_emu.ini",
             "steam_api.ini",
-            "ALI213.ini"
+            "ALI213.ini",
+            "OnlineFix.ini",
+            "onlinefix.ini",
+            "codex.ini",
+            "rune.ini",
+            "empress.ini",
+            "cream_api.ini"
         };
+
+        /// <summary>Ini files under <c>steam_settings</c> that may declare the app id.</summary>
+        private static readonly string[] SteamSettingsIniFiles =
+        {
+            "configs.app.ini",
+            "steam_appid.txt"
+        };
+
+        /// <summary>
+        /// Files and folders that only appear when the game runs through an emulator or crack.
+        /// A regular Steam install also ships <c>steam_api64.dll</c>, so that file alone is not
+        /// enough to treat a folder as a repack.
+        /// </summary>
+        private static readonly string[] EmulatorMarkerFiles =
+        {
+            "steam_emu.ini",
+            "SteamConfig.ini",
+            "SmartSteamEmu.ini",
+            "ALI213.ini",
+            "ColdClientLoader.ini",
+            "OnlineFix.ini",
+            "onlinefix.ini",
+            "cream_api.ini",
+            "codex.ini",
+            "rune.ini",
+            "empress.ini",
+            "steam_api.ini",
+            "codex.dll",
+            "steamclient.dll",
+            "steamclient64.dll"
+        };
+
+        /// <summary>Generic ini names that hint at an emulator configuration file.</summary>
+        private static readonly string[] GenericEmulatorIniHints =
+        {
+            "steam", "emu", "api", "onlinefix", "codex", "rune", "empress", "ali213", "cream", "goldberg", "gse"
+        };
+
+        private static readonly Regex SteamStoreAppIdRegex = new Regex(
+            @"(?:store\.)?steampowered\.com/app/(\d+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex SteamRunAppIdRegex = new Regex(
+            @"steam://(?:run|install)/(\d+)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static readonly Regex NonAlphanumericRegex = new Regex(
+            @"[^a-z0-9]+",
+            RegexOptions.Compiled);
+
+        private static readonly string[] EditionNoise =
+        {
+            "digital deluxe", "deluxe", "ultimate", "definitive", "gold", "complete",
+            "enhanced", "game of the year", "goty", "standard", "remastered", "bundle", "edition"
+        };
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AppIdCacheEntry> StoreSearchCache =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, AppIdCacheEntry>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> MarkerCache =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime> _lastDiagnosticUtc =
+            new System.Collections.Concurrent.ConcurrentDictionary<Guid, DateTime>();
+
+        private readonly List<NoDataDiagnostic> _pendingDiagnostics = new List<NoDataDiagnostic>();
+        private readonly object _pendingDiagnosticsLock = new object();
 
         private static readonly string[] NestedScanSkipFolders =
         {
@@ -121,7 +195,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 return new RebuildPayload { Summary = new RebuildSummary() };
             }
 
-            return await ProviderRefreshExecutor.RunProviderGamesAsync(
+            var payload = await ProviderRefreshExecutor.RunProviderGamesAsync(
                 gamesToRefresh,
                 onGameStarting,
                 (game, token) => Task.FromResult(new ProviderRefreshExecutor.ProviderGameResult
@@ -134,7 +208,100 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                     _logger?.Error(ex, $"[SteamEmulator] Failed to scan '{game?.Name}'"),
                 delayBetweenGamesAsync: null,
                 delayAfterErrorAsync: null,
-                cancel).ConfigureAwait(false) ?? new RebuildPayload { Summary = new RebuildSummary() };
+                cancel).ConfigureAwait(false);
+
+            return payload == null
+                ? new RebuildPayload { Summary = new RebuildSummary() }
+                : FlushDiagnostics(payload);
+        }
+
+        private RebuildPayload FlushDiagnostics(RebuildPayload payload)
+        {
+            List<NoDataDiagnostic> pending;
+            lock (_pendingDiagnosticsLock)
+            {
+                if (_pendingDiagnostics.Count == 0)
+                {
+                    return payload;
+                }
+
+                pending = new List<NoDataDiagnostic>(_pendingDiagnostics);
+                _pendingDiagnostics.Clear();
+            }
+
+            if (_playniteApi?.Notifications == null)
+            {
+                return payload;
+            }
+
+            const string fallbackSingle =
+                "{0}: the Steam emulator was detected (App ID {1}, from {2}), but no achievements " +
+                "have been recorded yet. Unlock one in game and refresh, or set a Steam Web API key " +
+                "to at least see the full achievement list.";
+
+            const string fallbackSummary =
+                "{0} detected repacks have no achievement data yet: {1}. Unlock an achievement in " +
+                "game and refresh, or set a Steam Web API key to at least see the full lists.";
+
+            string text;
+            if (pending.Count == 1)
+            {
+                var diagnostic = pending[0];
+                text = FormatSafe(
+                    GetLocalized("LOCPlayAch_SteamEmulator_NoData", fallbackSingle),
+                    fallbackSingle,
+                    diagnostic.GameName,
+                    diagnostic.AppId,
+                    diagnostic.Source ?? "?");
+            }
+            else
+            {
+                var names = string.Join(
+                    "; ",
+                    pending.Take(6).Select(diagnostic =>
+                        string.Format("{0} (App ID {1})", diagnostic.GameName, diagnostic.AppId)));
+
+                text = FormatSafe(
+                    GetLocalized("LOCPlayAch_SteamEmulator_NoDataSummary", fallbackSummary),
+                    fallbackSummary,
+                    pending.Count,
+                    names);
+            }
+
+            _playniteApi.Notifications.Add(new NotificationMessage(
+                "PlayniteAchievements.SteamEmulator.NoData",
+                text,
+                NotificationType.Info));
+
+            return payload;
+        }
+
+        private static string FormatSafe(string template, string fallback, params object[] args)
+        {
+            try
+            {
+                return string.Format(template, args);
+            }
+            catch (FormatException)
+            {
+                return string.Format(fallback, args);
+            }
+        }
+
+        private static string GetLocalized(string key, string fallback)
+        {
+            try
+            {
+                var value = ResourceProvider.GetString(key);
+                return string.IsNullOrWhiteSpace(value) ||
+                       value.StartsWith("LOCPlayAch_", StringComparison.Ordinal)
+                    ? fallback
+                    : value;
+            }
+            catch
+            {
+                return fallback;
+            }
         }
 
         private GameAchievementData FetchGameData(Game game, CancellationToken cancel)
@@ -162,8 +329,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             var progress = ReadAllProgress(game, appId, definitions);
             if (definitions.Count == 0 && progress.Count == 0)
             {
-                _logger?.Info(
-                    $"[SteamEmulator] '{game.Name}': appid {appId} but no definitions or progress found; cached achievements preserved.");
+                ReportNoData(game, appId, appIdSource);
                 return null;
             }
 
@@ -222,6 +388,46 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             };
         }
 
+        /// <summary>
+        /// Logs that a game is recognized as a repack but there is nothing to display yet, and
+        /// queues one line for the aggregated notification sent after the refresh. This keeps an
+        /// empty achievements page from being mistaken for a detection failure without flooding
+        /// the user with one notification per game.
+        /// </summary>
+        private void ReportNoData(Game game, int appId, string appIdSource)
+        {
+            var hasFile = HasAnyProgressFile(appId);
+            var reason = hasFile
+                ? "the emulator's achievement file exists but records no unlocks yet"
+                : "no achievement file was found for this app id";
+
+            _logger?.Info(
+                $"[SteamEmulator] '{game?.Name}': appid {appId} from {appIdSource}; {reason}. " +
+                "Cached achievements preserved.");
+
+            if (!_providerSettings.ShowSteamEmulatorDiagnostics || game == null)
+            {
+                return;
+            }
+
+            if (_lastDiagnosticUtc.TryGetValue(game.Id, out var last) &&
+                DateTime.UtcNow - last < TimeSpan.FromMinutes(30))
+            {
+                return;
+            }
+
+            _lastDiagnosticUtc[game.Id] = DateTime.UtcNow;
+            lock (_pendingDiagnosticsLock)
+            {
+                _pendingDiagnostics.Add(new NoDataDiagnostic
+                {
+                    GameName = game.Name,
+                    AppId = appId,
+                    Source = appIdSource
+                });
+            }
+        }
+
         private static AchievementDetail BuildDetail(
             int appId,
             AchievementDefinition definition,
@@ -266,14 +472,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             }
 
             var folders = GetGameFolders(game).ToList();
-            if (TryResolveAppIdInFolders(folders, out appId, out source))
-            {
-                return true;
-            }
-
-            // Repacks often keep the emulator files one folder down (e.g. "Game" inside the
-            // installed root), so check the immediate children before giving up.
-            var cacheKey = string.Join("|", folders);
+            var cacheKey = BuildAppIdCacheKey(game, folders);
             if (AppIdCache.TryGetValue(cacheKey, out var cached))
             {
                 appId = cached.AppId;
@@ -281,20 +480,69 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 return appId > 0;
             }
 
-            var nested = GetNestedGameFolders(folders).ToList();
-            var found = nested.Count > 0 && TryResolveAppIdInFolders(nested, out appId, out source);
-            if (found)
+            if (TryResolveAppIdInFolders(folders, out appId, out source))
             {
-                source = source + " (subfolder)";
+                AppIdCache[cacheKey] = new AppIdCacheEntry { AppId = appId, Source = source };
+                return true;
             }
 
-            AppIdCache[cacheKey] = new AppIdCacheEntry { AppId = found ? appId : 0, Source = source };
-            return found;
+            // Repacks often keep the emulator files one or two folders down (for example
+            // "<root>\Game"), so look deeper before falling back to the game metadata.
+            var nested = GetNestedGameFolders(folders, 2).ToList();
+            if (nested.Count > 0 && TryResolveAppIdInFolders(nested, out appId, out source))
+            {
+                source = source + " (subfolder)";
+                AppIdCache[cacheKey] = new AppIdCacheEntry { AppId = appId, Source = source };
+                return true;
+            }
+
+            // The repack may not ship any file that declares the app id (very common with
+            // FitGirl). Only then use the game itself: a regular Steam install keeps
+            // steam_api64.dll but no emulator marker, and must not be claimed here.
+            var looksLikeRepack = HasEmulatorMarkers(folders.Concat(nested));
+            if (!looksLikeRepack)
+            {
+                AppIdCache[cacheKey] = new AppIdCacheEntry();
+                return false;
+            }
+
+            if (TryResolveAppIdFromLinks(game, out appId))
+            {
+                source = "Playnite Steam link";
+                AppIdCache[cacheKey] = new AppIdCacheEntry { AppId = appId, Source = source };
+                return true;
+            }
+
+            if (_providerSettings.ResolveAppIdFromSteamStore &&
+                TryResolveAppIdFromSteamStore(game, out appId, out source))
+            {
+                source = string.IsNullOrWhiteSpace(source) ? "Steam store search" : source;
+                AppIdCache[cacheKey] = new AppIdCacheEntry { AppId = appId, Source = source };
+                return true;
+            }
+
+            AppIdCache[cacheKey] = new AppIdCacheEntry();
+            return false;
+        }
+
+        private static string BuildAppIdCacheKey(Game game, IEnumerable<string> folders)
+        {
+            var links = game.Links == null
+                ? string.Empty
+                : string.Join(",", game.Links.Select(link => link?.Url));
+
+            return string.Join(
+                "|",
+                game.Id.ToString(),
+                game.Name ?? string.Empty,
+                links,
+                string.Join("|", folders ?? Enumerable.Empty<string>()));
         }
 
         /// <summary>
         /// Resolves the app id from a list of folders: <c>steam_appid.txt</c>, the
-        /// <c>steam_settings</c> copy, and every emulator ini file.
+        /// <c>steam_settings</c> copies, every known emulator ini file and, as a last local
+        /// resort, any other ini whose name hints at an emulator.
         /// </summary>
         internal static bool TryResolveAppIdInFolders(IEnumerable<string> folders, out int appId, out string source)
         {
@@ -332,32 +580,339 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                         return true;
                     }
                 }
+
+                foreach (var ini in SteamSettingsIniFiles)
+                {
+                    if (TryReadIniAppId(Path.Combine(folder, "steam_settings", ini), out appId))
+                    {
+                        source = "steam_settings\\" + ini;
+                        return true;
+                    }
+                }
+
+                var generic = TryResolveAppIdInGenericInis(folder);
+                if (generic != null)
+                {
+                    appId = generic.AppId;
+                    source = generic.Source;
+                    return true;
+                }
             }
 
             return false;
         }
 
-        private static IEnumerable<string> GetNestedGameFolders(IEnumerable<string> folders)
+        private static AppIdCacheEntry TryResolveAppIdInGenericInis(string folder)
         {
-            foreach (var folder in folders)
+            string[] files;
+            try
             {
-                List<string> children;
-                try
-                {
-                    children = Directory.GetDirectories(folder)
-                        .Where(child => !NestedScanSkipFolders.Any(skip =>
-                            string.Equals(Path.GetFileName(child), skip, StringComparison.OrdinalIgnoreCase)))
-                        .Take(64)
-                        .ToList();
-                }
-                catch
+                files = Directory.GetFiles(folder, "*.ini");
+            }
+            catch
+            {
+                return null;
+            }
+
+            foreach (var file in files.Take(48))
+            {
+                var name = Path.GetFileName(file);
+                if (!GenericEmulatorIniHints.Any(hint => name.IndexOf(hint, StringComparison.OrdinalIgnoreCase) >= 0))
                 {
                     continue;
                 }
 
-                foreach (var child in children)
+                if (TryReadIniAppId(file, out var appId))
                 {
-                    yield return child;
+                    return new AppIdCacheEntry { AppId = appId, Source = name };
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Reads the Steam app id from the game's Playnite links.</summary>
+        internal static bool TryResolveAppIdFromLinks(Game game, out int appId)
+        {
+            appId = 0;
+            try
+            {
+                return TryResolveAppIdFromUrls(game?.Links?.Select(link => link?.Url), out appId);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        internal static bool TryResolveAppIdFromUrls(IEnumerable<string> urls, out int appId)
+        {
+            appId = 0;
+            if (urls == null)
+            {
+                return false;
+            }
+
+            foreach (var url in urls)
+            {
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    continue;
+                }
+
+                var match = SteamStoreAppIdRegex.Match(url);
+                if (!match.Success)
+                {
+                    match = SteamRunAppIdRegex.Match(url);
+                }
+
+                if (match.Success &&
+                    int.TryParse(match.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out appId) &&
+                    appId > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Looks the game up in the public Steam store search (no API key needed) and accepts the
+        /// result only when the name is a confident match.
+        /// </summary>
+        private bool TryResolveAppIdFromSteamStore(Game game, out int appId, out string source)
+        {
+            appId = 0;
+            source = null;
+
+            var query = BuildStoreQuery(game?.Name);
+            if (string.IsNullOrWhiteSpace(query) || query.Length < 3)
+            {
+                return false;
+            }
+
+            var cacheKey = NormalizeGameName(query);
+            if (StoreSearchCache.TryGetValue(cacheKey, out var cached))
+            {
+                appId = cached.AppId;
+                source = cached.Source;
+                return appId > 0;
+            }
+
+            try
+            {
+                var url = "https://store.steampowered.com/api/storesearch/?term=" +
+                          Uri.EscapeDataString(query) +
+                          "&l=english&cc=US";
+
+                var json = Http.GetStringAsync(url).GetAwaiter().GetResult();
+                if (TryParseStoreSearch(json, query, out appId, out var matchedName, out var score))
+                {
+                    source = "Steam store search (" + matchedName + ")";
+                    StoreSearchCache[cacheKey] = new AppIdCacheEntry { AppId = appId, Source = source };
+                    _logger?.Info(
+                        $"[SteamEmulator] '{game?.Name}': appid {appId} resolved from the Steam store " +
+                        $"('{matchedName}', score {score:0.00}).");
+                    return true;
+                }
+
+                _logger?.Debug(
+                    $"[SteamEmulator] '{game?.Name}': no confident Steam store match for '{query}'.");
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[SteamEmulator] '{game?.Name}': Steam store search failed ({ex.Message}).");
+            }
+
+            StoreSearchCache[cacheKey] = new AppIdCacheEntry();
+            return false;
+        }
+
+        internal static bool TryParseStoreSearch(
+            string json,
+            string query,
+            out int appId,
+            out string matchedName,
+            out double score)
+        {
+            appId = 0;
+            matchedName = null;
+            score = 0;
+            if (string.IsNullOrWhiteSpace(json) || string.IsNullOrWhiteSpace(query))
+            {
+                return false;
+            }
+
+            JToken root;
+            try
+            {
+                root = JToken.Parse(json);
+            }
+            catch
+            {
+                return false;
+            }
+
+            if (!(root["items"] is JArray items))
+            {
+                return false;
+            }
+
+            var wanted = NormalizeGameName(query);
+            foreach (var item in items.OfType<JObject>())
+            {
+                var type = ReadString(item, "type");
+                if (!string.IsNullOrWhiteSpace(type) &&
+                    !type.Equals("app", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var id = item["id"]?.Value<int>() ?? 0;
+                var name = ReadString(item, "name");
+                if (id <= 0 || string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                var candidate = NameSimilarity(wanted, NormalizeGameName(name));
+                if (candidate > score)
+                {
+                    score = candidate;
+                    appId = id;
+                    matchedName = name;
+                }
+            }
+
+            if (appId <= 0 || score < 0.85)
+            {
+                appId = 0;
+                matchedName = null;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Normalizes a game name for comparison: lowercase, without accents, trademark signs,
+        /// edition suffixes or punctuation.
+        /// </summary>
+        internal static string NormalizeGameName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return string.Empty;
+            }
+
+            var value = name.ToLowerInvariant();
+            foreach (var noise in EditionNoise)
+            {
+                value = value.Replace(noise, " ");
+            }
+
+            value = NonAlphanumericRegex.Replace(value, " ").Trim();
+            return value;
+        }
+
+        private static string BuildStoreQuery(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            var value = name.Replace("™", " ").Replace("®", " ").Replace("©", " ");
+            value = Regex.Replace(value, @"\s*[\(\[][^)\]]*[\)\]]", " ");
+            return Regex.Replace(value, @"\s+", " ").Trim();
+        }
+
+        /// <summary>Dice coefficient over character bigrams, with containment as a strong hint.</summary>
+        internal static double NameSimilarity(string left, string right)
+        {
+            if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right))
+            {
+                return 0;
+            }
+
+            if (string.Equals(left, right, StringComparison.Ordinal))
+            {
+                return 1;
+            }
+
+            if (left.Length >= 4 && right.Length >= 4 &&
+                (left.Contains(right) || right.Contains(left)))
+            {
+                return 0.9;
+            }
+
+            var leftBigrams = Bigrams(left);
+            var rightBigrams = Bigrams(right);
+            if (leftBigrams.Count == 0 || rightBigrams.Count == 0)
+            {
+                return 0;
+            }
+
+            var intersection = leftBigrams.Count(pair => rightBigrams.ContainsKey(pair.Key));
+            return 2d * intersection / (leftBigrams.Count + rightBigrams.Count);
+        }
+
+        private static Dictionary<string, int> Bigrams(string value)
+        {
+            var result = new Dictionary<string, int>(StringComparer.Ordinal);
+            var compact = value.Replace(" ", string.Empty);
+            for (var index = 0; index < compact.Length - 1; index++)
+            {
+                var bigram = compact.Substring(index, 2);
+                result.TryGetValue(bigram, out var count);
+                result[bigram] = count + 1;
+            }
+
+            return result;
+        }
+
+        private static IEnumerable<string> GetNestedGameFolders(IEnumerable<string> folders, int depth)
+        {
+            var current = (folders ?? Enumerable.Empty<string>())
+                .Where(folder => !string.IsNullOrWhiteSpace(folder))
+                .ToList();
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (var level = 0; level < depth; level++)
+            {
+                var next = new List<string>();
+                foreach (var folder in current)
+                {
+                    List<string> children;
+                    try
+                    {
+                        children = Directory.GetDirectories(folder)
+                            .Where(child => !NestedScanSkipFolders.Any(skip =>
+                                string.Equals(Path.GetFileName(child), skip, StringComparison.OrdinalIgnoreCase)))
+                            .Take(64)
+                            .ToList();
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    foreach (var child in children)
+                    {
+                        if (seen.Add(child))
+                        {
+                            yield return child;
+                            next.Add(child);
+                        }
+                    }
+                }
+
+                current = next;
+                if (current.Count == 0)
+                {
+                    yield break;
                 }
             }
         }
@@ -437,14 +992,27 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                         continue;
                     }
 
-                    var key = line.Substring(0, separator).Trim();
+                    var key = line.Substring(0, separator)
+                        .Trim()
+                        .Replace("_", string.Empty)
+                        .Replace(" ", string.Empty);
+
                     if (!key.Equals("AppId", StringComparison.OrdinalIgnoreCase) &&
-                        !key.Equals("AppID", StringComparison.OrdinalIgnoreCase))
+                        !key.Equals("AppID", StringComparison.OrdinalIgnoreCase) &&
+                        !key.Equals("SteamAppId", StringComparison.OrdinalIgnoreCase) &&
+                        !key.Equals("SteamAppID", StringComparison.OrdinalIgnoreCase) &&
+                        !key.Equals("GameAppId", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
 
                     var value = line.Substring(separator + 1).Trim().Trim('"');
+                    var comment = value.IndexOfAny(new[] { ';', '#' });
+                    if (comment >= 0)
+                    {
+                        value = value.Substring(0, comment).Trim();
+                    }
+
                     if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out appId) && appId > 0)
                     {
                         return true;
@@ -940,25 +1508,63 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 
         private bool HasLocalDefinitions(Game game)
         {
-            return GetGameFolders(game).Any(folder =>
-                File.Exists(Path.Combine(folder, "steam_settings", "achievements.json")));
+            return GetLocalDefinitionFolders(game)
+                .Any(folder => File.Exists(Path.Combine(folder, "steam_settings", "achievements.json")));
         }
 
         private bool HasEmulatorMarkers(Game game)
         {
-            return GetGameFolders(game).Any(folder =>
-                File.Exists(Path.Combine(folder, "steam_api64.dll")) ||
-                File.Exists(Path.Combine(folder, "steam_api.dll")) ||
-                File.Exists(Path.Combine(folder, "SmartSteamEmu.ini")) ||
-                File.Exists(Path.Combine(folder, "steam_emu.ini")) ||
-                File.Exists(Path.Combine(folder, "ALI213.ini")) ||
-                Directory.Exists(Path.Combine(folder, "steam_settings")));
+            var folders = GetGameFolders(game).ToList();
+            return HasEmulatorMarkers(folders.Concat(GetNestedGameFolders(folders, 2)));
+        }
+
+        private static bool HasEmulatorMarkers(IEnumerable<string> folders)
+        {
+            if (folders == null)
+            {
+                return false;
+            }
+
+            foreach (var folder in folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+                {
+                    continue;
+                }
+
+                if (MarkerCache.TryGetValue(folder, out var cached))
+                {
+                    if (cached)
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                var isMarker = Directory.Exists(Path.Combine(folder, "steam_settings")) ||
+                               EmulatorMarkerFiles.Any(marker => File.Exists(Path.Combine(folder, marker)));
+
+                MarkerCache[folder] = isMarker;
+                if (isMarker)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private IEnumerable<string> GetLocalDefinitionFolders(Game game)
+        {
+            var roots = GetGameFolders(game).ToList();
+            return roots.Concat(GetNestedGameFolders(roots, 2));
         }
 
         private List<AchievementDefinition> ReadLocalDefinitions(Game game)
         {
             var result = new List<AchievementDefinition>();
-            foreach (var folder in GetGameFolders(game))
+            foreach (var folder in GetLocalDefinitionFolders(game))
             {
                 var path = Path.Combine(folder, "steam_settings", "achievements.json");
                 if (!File.Exists(path))
@@ -1492,6 +2098,13 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 
     internal sealed class AppIdCacheEntry
     {
+        public int AppId { get; set; }
+        public string Source { get; set; }
+    }
+
+    internal sealed class NoDataDiagnostic
+    {
+        public string GameName { get; set; }
         public int AppId { get; set; }
         public string Source { get; set; }
     }
