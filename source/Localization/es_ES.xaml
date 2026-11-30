@@ -1,4 +1,4 @@
-﻿<?xml version="1.0"?>
+<?xml version="1.0"?>
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
     <!-- ================================================================= -->
@@ -276,6 +276,16 @@
     <sys:String x:Key="LOCPlayAch_Provider_RPCS3">RPCS3</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_ShadPS4">ShadPS4</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Steam">Steam</sys:String>
+    <sys:String x:Key="LOCPlayAch_Provider_SteamEmulator">Steam (emulador local)</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Definitions">Definiciones de logros</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Help">El progreso se lee de la carpeta de guardado del emulador local (Goldberg, GSE). Las definiciones salen de la carpeta steam_settings del repack o, si hay una API key, de Steam. Los juegos con App ID forzado manualmente se rastrean aunque no haya steam_appid.txt.</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ApiKey">Steam Web API key (opcional)</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_UseApi">Descargar de Steam las definiciones que falten</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Mirror">Escribir los logros desbloqueados en la carpeta del juego (.playnite-achievements.json) para que partidas y copias de seguridad los conserven</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ResolveFromStore">Detectar el App ID en la tienda pública de Steam cuando los archivos del emulador no lo indican</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Diagnostics">Avisar cuando un emulador detectado todavía no tenga datos de logros</sys:String>
+    <sys:String x:Key="LOCPlayAch_SteamEmulator_NoData">{0}: se detectó el emulador de Steam (App ID {1}, desde {2}), pero todavía no hay logros registrados. Desbloquea uno en el juego y actualiza, o configura una API key de Steam para ver al menos la lista completa.</sys:String>
+    <sys:String x:Key="LOCPlayAch_SteamEmulator_NoDataSummary">{0} repacks detectados todavía no tienen datos de logros: {1}. Desbloquea algún logro en el juego y actualiza, o configura una API key de Steam para ver al menos las listas completas.</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Ubisoft">Ubisoft</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Vita3K">Vita3K</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Xbox">Xbox</sys:String>

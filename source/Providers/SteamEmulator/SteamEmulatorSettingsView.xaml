@@ -1,0 +1,75 @@
+<settings:ProviderSettingsViewBase x:Class="PlayniteAchievements.Providers.SteamEmulator.SteamEmulatorSettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:settings="clr-namespace:PlayniteAchievements.Providers.Settings"
+             mc:Ignorable="d" d:DesignHeight="400" d:DesignWidth="700">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/PlayniteAchievements;component/Providers/ProviderSettingsScopedControlStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20">
+
+            <DockPanel Style="{StaticResource ProviderHeaderRowStyle}">
+                <StackPanel Style="{StaticResource ProviderEnableTogglePanelStyle}">
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_ProviderEnabled}"
+                               Style="{StaticResource ProviderEnableLabelStyle}"/>
+                    <CheckBox IsChecked="{Binding Settings.IsEnabled, Mode=TwoWay}"
+                              VerticalAlignment="Center"
+                              AutomationProperties.Name="{DynamicResource LOCPlayAch_Settings_ProviderEnabled}"/>
+                </StackPanel>
+                <StackPanel Style="{StaticResource ProviderHeaderPanelStyle}">
+                    <Viewbox Style="{StaticResource ProviderHeaderIconStyle}">
+                        <Path Data="{StaticResource GeoSteamEmulator}"
+                              Fill="{StaticResource PlayAch.Brush.ProviderSteam}"/>
+                    </Viewbox>
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Provider_SteamEmulator}"
+                               Style="{StaticResource ProviderTitleTextStyle}"/>
+                </StackPanel>
+            </DockPanel>
+
+            <TextBlock Text="{DynamicResource LOCPlayAch_Settings_ProviderDisabledMessage}"
+                       Style="{StaticResource ProviderDisabledMessageStyle}"/>
+
+            <Border Style="{StaticResource SectionBorderStyle}" IsEnabled="{Binding Settings.IsEnabled}">
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Definitions}"
+                               Style="{StaticResource SectionHeaderStyle}"/>
+                    <Border Style="{StaticResource SectionAccentRuleStyle}"/>
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Help}"
+                               Style="{StaticResource MutedTextStyle}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12"/>
+
+                    <TextBlock Text="{DynamicResource LOCPlayAch_Settings_SteamEmulator_ApiKey}"
+                               Style="{StaticResource MutedTextStyle}"/>
+                    <TextBox Text="{Binding Settings.SteamApiKey, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Margin="0,4,0,12"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_UseApi}"
+                              IsChecked="{Binding Settings.UseSteamApiForDefinitions, Mode=TwoWay}"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Mirror}"
+                              IsChecked="{Binding Settings.MirrorAchievementsToGameFolder, Mode=TwoWay}"
+                              Margin="0,10,0,0"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_ResolveFromStore}"
+                              IsChecked="{Binding Settings.ResolveAppIdFromSteamStore, Mode=TwoWay}"
+                              Margin="0,10,0,0"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Diagnostics}"
+                              IsChecked="{Binding Settings.ShowSteamEmulatorDiagnostics, Mode=TwoWay}"
+                              Margin="0,10,0,0"/>
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</settings:ProviderSettingsViewBase>
