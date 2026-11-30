@@ -1,4 +1,4 @@
-﻿<?xml version="1.0"?>
+<?xml version="1.0"?>
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=mscorlib">
 
     <!-- ================================================================= -->
@@ -276,6 +276,11 @@
     <sys:String x:Key="LOCPlayAch_Provider_RPCS3">RPCS3</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_ShadPS4">ShadPS4</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Steam">Steam</sys:String>
+    <sys:String x:Key="LOCPlayAch_Provider_SteamEmulator">Steam (emulador local)</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Definitions">Definiciones de logros</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Help">El progreso se lee de la carpeta de guardado del emulador local (Goldberg, GSE). Las definiciones salen de la carpeta steam_settings del repack o, si hay una API key, de Steam. Los juegos con App ID forzado manualmente se rastrean aunque no haya steam_appid.txt.</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ApiKey">Steam Web API key (opcional)</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_UseApi">Descargar de Steam las definiciones que falten</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Ubisoft">Ubisoft</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Vita3K">Vita3K</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Xbox">Xbox</sys:String>
