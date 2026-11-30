@@ -12,6 +12,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
         private List<string> _additionalSaveFolders = new List<string>();
         private string _steamApiKey = string.Empty;
         private bool _useSteamApiForDefinitions = true;
+        private bool _mirrorAchievementsToGameFolder = true;
 
         /// <inheritdoc />
         public override string ProviderKey => SteamEmulatorDataProvider.ProviderKeyName;
@@ -44,6 +45,18 @@ namespace PlayniteAchievements.Providers.SteamEmulator
         {
             get => _useSteamApiForDefinitions;
             set => SetValue(ref _useSteamApiForDefinitions, value);
+        }
+
+        /// <summary>
+        /// When true, unlocked achievements are mirrored to
+        /// <c>&lt;game folder&gt;\.playnite-achievements.json</c> after every refresh. Saves travel
+        /// with the game folder, so backup tools such as Ludusavi keep local achievements next to
+        /// the save data, and the mirror is read back when the emulator's own save file is gone.
+        /// </summary>
+        public bool MirrorAchievementsToGameFolder
+        {
+            get => _mirrorAchievementsToGameFolder;
+            set => SetValue(ref _mirrorAchievementsToGameFolder, value);
         }
     }
 }

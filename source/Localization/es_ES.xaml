@@ -281,6 +281,7 @@
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Help">El progreso se lee de la carpeta de guardado del emulador local (Goldberg, GSE). Las definiciones salen de la carpeta steam_settings del repack o, si hay una API key, de Steam. Los juegos con App ID forzado manualmente se rastrean aunque no haya steam_appid.txt.</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ApiKey">Steam Web API key (opcional)</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_UseApi">Descargar de Steam las definiciones que falten</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Mirror">Escribir los logros desbloqueados en la carpeta del juego (.playnite-achievements.json) para que partidas y copias de seguridad los conserven</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Ubisoft">Ubisoft</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Vita3K">Vita3K</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Xbox">Xbox</sys:String>

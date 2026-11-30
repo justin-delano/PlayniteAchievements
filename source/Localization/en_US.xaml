@@ -281,6 +281,7 @@
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Help">Progress is read from the local Steam emulator's save folder (Goldberg, GSE). Definitions come from the repack's steam_settings folder or, when an API key is set, from Steam. Games with a manually forced App ID are tracked even without steam_appid.txt.</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_ApiKey">Steam Web API key (optional)</sys:String>
     <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_UseApi">Download missing definitions from Steam</sys:String>
+    <sys:String x:Key="LOCPlayAch_Settings_SteamEmulator_Mirror">Write unlocked achievements into the game folder (&#x25A0; .playnite-achievements.json) so saves and backups keep them together</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Ubisoft">Ubisoft</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Vita3K">Vita3K</sys:String>
     <sys:String x:Key="LOCPlayAch_Provider_Xbox">Xbox</sys:String>

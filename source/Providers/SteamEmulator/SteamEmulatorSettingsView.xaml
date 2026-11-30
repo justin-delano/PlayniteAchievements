@@ -55,6 +55,10 @@
 
                     <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_UseApi}"
                               IsChecked="{Binding Settings.UseSteamApiForDefinitions, Mode=TwoWay}"/>
+
+                    <CheckBox Content="{DynamicResource LOCPlayAch_Settings_SteamEmulator_Mirror}"
+                              IsChecked="{Binding Settings.MirrorAchievementsToGameFolder, Mode=TwoWay}"
+                              Margin="0,10,0,0"/>
                 </StackPanel>
             </Border>
 

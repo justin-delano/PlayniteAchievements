@@ -28,6 +28,8 @@ namespace PlayniteAchievements.Providers.SteamEmulator
         private const string SteamCdnIconBase =
             "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/";
 
+        private const string MirrorFileName = ".playnite-achievements.json";
+
         private static readonly HttpClient Http = CreateHttpClient();
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, SteamSchemaCacheEntry> SteamSchemaCache =
             new System.Collections.Concurrent.ConcurrentDictionary<int, SteamSchemaCacheEntry>();
@@ -140,7 +142,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 
             cancel.ThrowIfCancellationRequested();
 
-            var progress = ReadAllProgress(appId, definitions);
+            var progress = ReadAllProgress(game, appId, definitions);
             if (definitions.Count == 0 && progress.Count == 0)
             {
                 _logger?.Info(
@@ -186,6 +188,8 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             _logger?.Info(
                 $"[SteamEmulator] '{game.Name}': {achievements.Count} achievements ({unlocked} unlocked) " +
                 $"for appid {appId} (appid from {appIdSource}).");
+
+            WriteMirror(game, appId, achievements);
 
             return new GameAchievementData
             {
@@ -540,7 +544,7 @@ namespace PlayniteAchievements.Providers.SteamEmulator
 
         // ===================== PROGRESS =====================
 
-        private Dictionary<string, ProgressState> ReadAllProgress(int appId, List<AchievementDefinition> definitions)
+        private Dictionary<string, ProgressState> ReadAllProgress(Game game, int appId, List<AchievementDefinition> definitions)
         {
             var result = new Dictionary<string, ProgressState>(StringComparer.OrdinalIgnoreCase);
             var appIdText = appId.ToString(CultureInfo.InvariantCulture);
@@ -586,7 +590,132 @@ namespace PlayniteAchievements.Providers.SteamEmulator
                 definitions,
                 result);
 
+            // The mirror written by this provider lives inside the game folder, so a restored
+            // backup (Ludusavi or any folder copy) brings the unlocks back even when the
+            // emulator's own save file was lost.
+            foreach (var folder in GetGameFolders(game))
+            {
+                var mirror = Path.Combine(folder, MirrorFileName);
+                if (!File.Exists(mirror))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    ParseMirrorInto(File.ReadAllText(mirror), result);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.Warn($"[SteamEmulator] Unreadable achievement mirror at '{mirror}' ({ex.Message}).");
+                }
+            }
+
             return result;
+        }
+
+        /// <summary>
+        /// Writes a small mirror of the unlocked achievements into the game folder so backup
+        /// tools that copy the game directory keep the local progress next to the save data.
+        /// Failures (read-only or protected folders) are ignored.
+        /// </summary>
+        private void WriteMirror(Game game, int appId, List<AchievementDetail> achievements)
+        {
+            if (!_providerSettings.MirrorAchievementsToGameFolder || string.IsNullOrWhiteSpace(appId.ToString(CultureInfo.InvariantCulture)))
+            {
+                return;
+            }
+
+            var folder = GetGameFolders(game).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                return;
+            }
+
+            try
+            {
+                var unlocked = achievements?
+                    .Where(achievement => achievement != null && achievement.Unlocked && !string.IsNullOrWhiteSpace(achievement.ApiName))
+                    .Select(achievement => new JObject
+                    {
+                        ["name"] = achievement.ApiName,
+                        ["unlocked"] = true,
+                        ["unlockTimeUtc"] = achievement.UnlockTimeUtc?.ToString("o", CultureInfo.InvariantCulture)
+                    })
+                    .ToList() ?? new List<JObject>();
+
+                var payload = new JObject
+                {
+                    ["provider"] = SteamEmulatorDataProvider.ProviderKeyName,
+                    ["appId"] = appId,
+                    ["gameName"] = game.Name,
+                    ["updatedUtc"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+                    ["achievements"] = new JArray(unlocked)
+                };
+
+                var path = Path.Combine(folder, MirrorFileName);
+                File.WriteAllText(path, payload.ToString(Newtonsoft.Json.Formatting.Indented), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                _logger?.Debug($"[SteamEmulator] '{game?.Name}': could not write achievement mirror ({ex.Message}).");
+            }
+        }
+
+        /// <summary>
+        /// Reads the provider's own mirror file:
+        /// <c>{ "achievements": [ { "name", "unlocked", "unlockTimeUtc" } ] }</c>.
+        /// </summary>
+        internal static void ParseMirrorInto(string json, Dictionary<string, ProgressState> target)
+        {
+            if (string.IsNullOrWhiteSpace(json) || target == null)
+            {
+                return;
+            }
+
+            JToken root;
+            try
+            {
+                root = JToken.Parse(json);
+            }
+            catch
+            {
+                return;
+            }
+
+            if (!(root["achievements"] is JArray rows))
+            {
+                return;
+            }
+
+            foreach (var row in rows.OfType<JObject>())
+            {
+                var name = ReadString(row, "name", "Name", "apiName");
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                var unlocked = ReadBool(row, "unlocked", "Unlocked", "earned", "achieved");
+                DateTime? unlockTime = null;
+                var raw = ReadString(row, "unlockTimeUtc", "unlockTime", "earned_time");
+                if (!string.IsNullOrWhiteSpace(raw) &&
+                    DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+                {
+                    unlockTime = parsed.ToUniversalTime();
+                }
+
+                if (!unlocked && !unlockTime.HasValue)
+                {
+                    continue;
+                }
+
+                Merge(target, name, new ProgressState
+                {
+                    Unlocked = true,
+                    UnlockTimeUtc = unlockTime
+                });
+            }
         }
 
         private void ReadJsonProgress(string path, Dictionary<string, ProgressState> target)
@@ -1143,13 +1272,22 @@ namespace PlayniteAchievements.Providers.SteamEmulator
             foreach (var name in names)
             {
                 var token = row[name];
-                if (token != null && token.Type != JTokenType.Null)
+                if (token == null || token.Type == JTokenType.Null)
                 {
-                    var value = token.ToString();
-                    if (!string.IsNullOrWhiteSpace(value))
-                    {
-                        return value.Trim();
-                    }
+                    continue;
+                }
+
+                // Json.NET turns ISO timestamps into Date tokens; keep them round-trippable
+                // instead of returning the culture-formatted text.
+                if (token.Type == JTokenType.Date)
+                {
+                    return token.Value<DateTime>().ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+                }
+
+                var value = token.ToString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value.Trim();
                 }
             }
 
