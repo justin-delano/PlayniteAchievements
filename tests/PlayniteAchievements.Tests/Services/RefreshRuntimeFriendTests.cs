@@ -1469,8 +1469,10 @@ namespace PlayniteAchievements.Services.Tests
             Assert.AreEqual(5, saved.AchievementTotalHint);
         }
 
-        [TestMethod]
-        public async Task RefreshAsync_SteamFriendOwnership_UsesPlayniteSteamAppIdWhenCacheMappingMissing()
+        [DataTestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task RefreshAsync_SteamFriendOwnership_UsesPlayniteSteamAppIdWhenCacheMappingMissing(bool aurelia)
         {
             var playniteGameId = Guid.NewGuid();
             var cache = new FakeFriendCache();
@@ -1505,7 +1507,7 @@ namespace PlayniteAchievements.Services.Tests
                 Id = playniteGameId,
                 Name = "Family Shared Game",
                 GameId = "12345",
-                PluginId = SteamGameIdentity.SteamPluginId
+                PluginId = aurelia ? SteamGameIdentity.AureliaPluginId : SteamGameIdentity.SteamPluginId
             };
 
             await CreateRuntime(

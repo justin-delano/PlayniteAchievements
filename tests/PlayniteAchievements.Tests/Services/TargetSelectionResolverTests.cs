@@ -8,6 +8,7 @@ using PlayniteAchievements.Models.Achievements;
 using PlayniteAchievements.Models.Settings;
 using PlayniteAchievements.Providers;
 using PlayniteAchievements.Providers.Settings;
+using PlayniteAchievements.Providers.Steam;
 using PlayniteAchievements.Services.Cache;
 using PlayniteAchievements.Services.GameCustomData;
 using PlayniteAchievements.Services.Refresh;
@@ -298,8 +299,10 @@ namespace PlayniteAchievements.Services.Tests
             }
         }
 
-        [TestMethod]
-        public void ResolveProviderForGame_SteamOverrideForcesSteamProvider()
+        [DataTestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ResolveProviderForGame_SteamOverrideForcesSteamProvider(bool aurelia)
         {
             var tempDir = CreateTempDirectory();
             var gameId = Guid.NewGuid();
@@ -331,6 +334,14 @@ namespace PlayniteAchievements.Services.Tests
                     refreshOrder: new[] { "PSN", "Steam" });
 
                 var game = new Game { Id = gameId, Name = "Test Game" };
+                if (aurelia)
+                {
+                    game.PluginId = SteamGameIdentity.AureliaPluginId;
+                    game.GameId = "440";
+                }
+
+                Assert.IsTrue(SteamGameIdentity.TryGetSteamAppId(game, out var appId));
+                Assert.AreEqual(480, appId);
                 var providers = new List<IDataProvider>
                 {
                     new FakeProvider("PSN", _ => true),
@@ -380,7 +391,7 @@ namespace PlayniteAchievements.Services.Tests
                     logger: null,
                     refreshOrder: new[] { "Steam", "Exophase" });
 
-                var game = new Game { Id = gameId, Name = "Test Game" };
+                var game = new Game { Id = gameId, PluginId = SteamGameIdentity.AureliaPluginId, GameId = "440" };
                 var providers = new List<IDataProvider>
                 {
                     new FakeProvider("Steam", _ => true),
