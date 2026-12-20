@@ -9,6 +9,10 @@ namespace PlayniteAchievements.Providers.Steam
     internal static class SteamGameIdentity
     {
         internal static readonly Guid SteamPluginId = Guid.Parse("CB91DFC9-B977-43BF-8E70-55F46E410FAB");
+        internal static readonly Guid AureliaPluginId = Guid.Parse("830C8E97-99EC-4CB0-8710-10B61B39B433");
+
+        internal static bool IsSteamLibrary(Guid pluginId) =>
+            pluginId == SteamPluginId || pluginId == AureliaPluginId;
 
         internal static bool TryGetSteamAppId(Game game, out int appId)
         {
@@ -23,7 +27,7 @@ namespace PlayniteAchievements.Providers.Steam
                 return true;
             }
 
-            if (game.PluginId != SteamPluginId)
+            if (!IsSteamLibrary(game.PluginId))
             {
                 return false;
             }

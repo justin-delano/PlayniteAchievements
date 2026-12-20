@@ -37,8 +37,6 @@ namespace PlayniteAchievements.Providers.Steam
             public string GameName { get; set; }
         }
 
-        internal static readonly Guid SteamPluginId = SteamGameIdentity.SteamPluginId;
-
         public ProviderOverrideDescriptor OverrideDescriptor { get; } = ProviderOverrideDescriptor.Text(
             "LOCPlayAch_ManageAchievements_Overrides_ProviderValueLabel_Steam",
             raw =>
@@ -205,7 +203,7 @@ namespace PlayniteAchievements.Providers.Steam
         private static bool IsSteamCapable(Game game)
         {
             return game != null &&
-                   (game.PluginId == SteamPluginId ||
+                   (SteamGameIdentity.IsSteamLibrary(game.PluginId) ||
                     GameCustomDataLookup.TryGetSteamAppIdOverride(game.Id, out _));
         }
 
@@ -233,7 +231,7 @@ namespace PlayniteAchievements.Providers.Steam
                 return true;
             }
 
-            return TryGetPositiveId(context?.Game?.GameId, out appId);
+            return TryGetSteamAppId(context?.Game, out appId);
         }
 
         internal static bool TryGetSteamAppId(Game game, out int appId)
